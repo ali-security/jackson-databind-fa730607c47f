@@ -147,6 +147,13 @@ public abstract class DeserializationContext
      */
     protected transient int _primitiveRecursionDepth;
 
+    /**
+     * Current nesting level of single-element Arrays being unwrapped for
+     * POJO (Bean) values (with {@link DeserializationFeature#UNWRAP_SINGLE_VALUE_ARRAYS}),
+     * used to prevent unbounded recursion for deeply nested wrapper Arrays.
+     */
+    protected transient int _objectRecursionDepth;
+
     /*
     /**********************************************************
     /* Life-cycle
@@ -170,6 +177,7 @@ public abstract class DeserializationContext
         _cache = cache;
         _featureFlags = 0;
         _primitiveRecursionDepth = 0;
+        _objectRecursionDepth = 0;
         _config = null;
         _injectableValues = null;
         _view = null;
@@ -185,6 +193,7 @@ public abstract class DeserializationContext
         _config = src._config;
         _featureFlags = src._featureFlags;
         _primitiveRecursionDepth = 0;
+        _objectRecursionDepth = 0;
         _view = src._view;
         _parser = src._parser;
         _injectableValues = src._injectableValues;
@@ -204,6 +213,7 @@ public abstract class DeserializationContext
         _config = config;
         _featureFlags = config.getDeserializationFeatures();
         _primitiveRecursionDepth = 0;
+        _objectRecursionDepth = 0;
         _view = config.getActiveView();
         _parser = p;
         _injectableValues = injectableValues;
@@ -220,6 +230,7 @@ public abstract class DeserializationContext
         _config = src._config;
         _featureFlags = src._featureFlags;
         _primitiveRecursionDepth = 0;
+        _objectRecursionDepth = 0;
         _view = src._view;
         _injectableValues = null;
     }
@@ -394,6 +405,30 @@ public abstract class DeserializationContext
      */
     public final void resetPrimitiveRecursionDepth() {
         _primitiveRecursionDepth = 0;
+    }
+
+    /**
+     * Accessor for the current nesting level of single-element Arrays being
+     * unwrapped for POJO (Bean) values, when
+     * {@link DeserializationFeature#UNWRAP_SINGLE_VALUE_ARRAYS} is enabled.
+     */
+    public final int getObjectRecursionDepth() {
+        return _objectRecursionDepth;
+    }
+
+    /**
+     * Method called when descending into a single-element wrapper Array
+     * of a POJO (Bean) value.
+     */
+    public final void incObjectRecursionDepth() {
+        _objectRecursionDepth += 1;
+    }
+
+    /**
+     * Method called once unwrapped POJO (Bean) value has been deserialized.
+     */
+    public final void resetObjectRecursionDepth() {
+        _objectRecursionDepth = 0;
     }
 
     /**
