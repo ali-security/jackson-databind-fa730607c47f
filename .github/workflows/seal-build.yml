@@ -1,0 +1,56 @@
+name: seal-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      test-filter:
+        description: "Surefire -Dtest selector; empty runs the full suite"
+        type: string
+        default: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Upstream's .travis.yml tested on openjdk7 and openjdk8.
+        java: ["7", "8"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "8"
+          cache: maven
+      - name: Install Zulu 7
+        if: matrix.java == '7'
+        # setup-java no longer serves JDK 7, so take the last Zulu 7 build from Azul's CDN.
+        # Zulu 7's bundled cacerts lacks current roots, so it gets the JDK 8 trust store
+        # or Maven Central downloads fail TLS.
+        run: |
+          mkdir -p "$RUNNER_TEMP/zulu-jdk7"
+          curl -fsSL https://cdn.azul.com/zulu/bin/zulu7.56.0.11-ca-jdk7.0.352-linux_x64.tar.gz | tar -xz --strip-components=1 -C "$RUNNER_TEMP/zulu-jdk7"
+          cp "$(find -L "$JAVA_HOME" -name cacerts -type f | head -1)" "$RUNNER_TEMP/zulu-jdk7/jre/lib/security/cacerts"
+          echo "JAVA_HOME=$RUNNER_TEMP/zulu-jdk7" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/zulu-jdk7/bin" >> "$GITHUB_PATH"
+      - name: Install Maven 3.8.8
+        # The runner's Maven 3.9.x requires Java 8+ and cannot drive the JDK 7 leg.
+        run: |
+          curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.8.8/binaries/apache-maven-3.8.8-bin.tar.gz | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-maven-3.8.8/bin" >> "$GITHUB_PATH"
+      - name: Test
+        env:
+          MAVEN_OPTS: ${{ matrix.java == '7' && '-Dhttps.protocols=TLSv1.2 -XX:MaxPermSize=512m' || '' }}
+          TEST_FILTER: ${{ inputs.test-filter }}
+        run: mvn -B -V -e -ntp clean test -Dmaven.javadoc.skip=true ${TEST_FILTER:+-Dtest="$TEST_FILTER" -DfailIfNoTests=false}
+      - name: Build jar
+        if: matrix.java == '8'
+        run: mvn -B -V -e -ntp package -DskipTests -Dmaven.javadoc.skip=true
+      - if: matrix.java == '8'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jackson-databind
+          path: target/jackson-databind-2.9.9.1.jar
+          if-no-files-found: error
